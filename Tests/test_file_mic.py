@@ -36,11 +36,41 @@ def test_sanity() -> None:
 
 def test_n_frames() -> None:
     with Image.open(TEST_FILE) as im:
+        assert isinstance(im, MicImagePlugin.MicImageFile)
         assert im.n_frames == 1
+
+        # Once set, n_frames should not be changed
+        im._n_frames = 2
+        im.frame = -1
+        im.seek(0)
+        assert im.n_frames == 2
 
 
 def test_is_animated() -> None:
     with Image.open(TEST_FILE) as im:
+        assert isinstance(im, MicImagePlugin.MicImageFile)
+        assert not im.is_animated
+
+        # Once set, is_animated should not be changed
+        im.is_animated = True
+        im.frame = -1
+        im.seek(0)
+        assert im.is_animated
+
+
+@pytest.mark.timeout(5)
+def test_n_frames_multipage_stream(monkeypatch: pytest.MonkeyPatch) -> None:
+    # An MIC frame stream holding a multipage TIFF must not reset the
+    # number of MIC frames, or n_frames would loop forever
+    with open("Tests/images/multipage.tiff", "rb") as fp:
+        data = fp.read()
+
+    with Image.open(TEST_FILE) as im:
+        assert isinstance(im, MicImagePlugin.MicImageFile)
+        monkeypatch.setattr(im.ole, "openstream", lambda filename: BytesIO(data))
+        im.frame = -1
+        im.seek(0)
+        assert im.n_frames == 1
         assert not im.is_animated
 
 

@@ -911,11 +911,22 @@ PyImaging_LibTiffEncoderNew(PyObject *self, PyObject *args) {
             continue;
         }
 
-        if (key_int == TIFFTAG_COLORMAP && PyTuple_Check(value) &&
-            PyTuple_Size(value) != 768) {
-            Py_DECREF(encoder);
-            PyErr_SetString(PyExc_ValueError, "Requiring 768 items for Colormap");
-            return NULL;
+        if (key_int == TIFFTAG_COLORMAP && PyTuple_Check(value)) {
+            // libtiff reads three arrays of 1 << BitsPerSample values
+            Py_ssize_t expected;
+            if (bits_per_sample < 1 || bits_per_sample > 16) {
+                Py_DECREF(encoder);
+                PyErr_SetString(
+                    PyExc_ValueError, "Invalid BitsPerSample for Colormap");
+                return NULL;
+            }
+            expected = 3 * ((Py_ssize_t)1 << bits_per_sample);
+            if (PyTuple_Size(value) != expected) {
+                Py_DECREF(encoder);
+                PyErr_Format(
+                    PyExc_ValueError, "Requiring %zd items for Colormap", expected);
+                return NULL;
+            }
         }
 
         if (is_known_tag) {
@@ -957,7 +968,7 @@ PyImaging_LibTiffEncoderNew(PyObject *self, PyObject *args) {
             len = PyTuple_Size(value);
 
             if (key_int == TIFFTAG_COLORMAP) {
-                int stride = 256;
+                Py_ssize_t stride = (Py_ssize_t)1 << bits_per_sample;
                 UINT16 *av;
                 /* malloc check ok, calloc checks for overflow */
                 av = calloc(len, sizeof(UINT16));
